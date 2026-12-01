@@ -7,6 +7,7 @@
 #include "main_menu_scene.hpp"
 #include "settings_menu.hpp"
 #include "player_animator.hpp"
+#include "scoreboard.hpp"
 
 // -------------------------- CONSTANTS
 #define SCREEN_WIDTH 1280
@@ -100,6 +101,13 @@ Player player;
 float score = 0;
 float scrollSpeed = SCROLL_SPEED;  // current scroll speed, ramps up as the score rises; reset in InitGame
 bool gameOver = false;
+
+// scoreboard variables
+Scoreboard scoreboard;
+NameEntry  nameEntry;        // the initials box
+int  lastRank = -1;          // row previous run landed on, -1 if it missed
+bool scoreSubmitted = false;
+
 Rectangle WallOfFlesh = {0, 0, WALL_WIDTH, SCREEN_HEIGHT};
 Texture2D wallTex = { 0 };
 Texture2D bgTex = { 0 };
@@ -394,6 +402,27 @@ public:
             return;
         }
 
+        // game over then ask for initials if run made it onto leaderboard + wait for R / ESC
+        if (gameOver) {
+            if (!scoreSubmitted) {
+                if (scoreboard.RankFor((int)score) < 0) {
+                    scoreSubmitted = true;        // rip, didn't get in
+                } else if (IsKeyPressed(KEY_ESCAPE)) {
+                    scoreSubmitted = true;        // skipped so the run goes unrecorded
+                } else if (nameEntry.Update()) {
+                    lastRank = scoreboard.Submit(nameEntry.Name(), (int)score);
+                    scoreSubmitted = true;
+                }
+                return;
+            }
+
+            if (IsKeyPressed(KEY_R)) InitGame();
+            if (IsKeyPressed(KEY_ESCAPE) && GetSceneManager() != nullptr) {
+                GetSceneManager()->SwitchScene(SCENE_MAIN_MENU);
+            }
+            return;
+        }
+
         if (IsKeyPressed(KEY_ESCAPE) || pauseButton.IsClicked()) {
             settings_menu.Open(true);
             return;
@@ -418,7 +447,7 @@ public:
             return;
         }
 
-        if (!settings_menu.IsOpen()) pauseButton.Draw();
+        if (!gameOver && !settings_menu.IsOpen()) pauseButton.Draw();
         settings_menu.Draw();
     }
 };
@@ -428,6 +457,8 @@ int main() {
     InitAudioDevice();
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);
+
+    scoreboard.Load();
 
     SceneManager scene_manager;
 
@@ -507,6 +538,9 @@ void InitGame() {
 
     score = 0;
     gameOver = false;
+    scoreSubmitted = false;
+    lastRank = -1;
+    nameEntry.Reset();
 
     // give the animator the starting state so the sprite is drawn in the right
     // place even before the first UpdateGame (i.e. behind the controls screen)
@@ -771,6 +805,7 @@ void DrawGame() {
     DrawHook();
 
     DrawText(TextFormat("Score: %d", (int)score), 10, 10, 20, BLACK);
+    DrawText(TextFormat("Best: %d", scoreboard.Best()), 200, 10, 20, DARKGRAY);
 
     int hudY = 35;
     if (jumpBoostTimeLeft > 0) {
@@ -827,13 +862,28 @@ void DrawControlsScreen() {
 }
 
 void DrawGameOverScreen() {
-    DrawText("Game Over!", SCREEN_WIDTH/2 - MeasureText("Game Over!", 40)/2, SCREEN_HEIGHT/2 - 20, 40, RED);
-    DrawText(TextFormat("Final Score: %d", (int)score), SCREEN_WIDTH/2 - MeasureText(TextFormat("Final Score: %d", (int)score), 20)/2, SCREEN_HEIGHT/2 + 30, 20, BLACK);
-    DrawText("Press R to Restart", SCREEN_WIDTH/2 - MeasureText("Press R to Restart", 20)/2, SCREEN_HEIGHT/2 + 60, 20, BLACK);
-    DrawText("ESC for Menu", SCREEN_WIDTH/2 - MeasureText("ESC for Menu", 20)/2, SCREEN_HEIGHT/2 + 90, 20, DARKGRAY);
+    DrawText("Game Over!", SCREEN_WIDTH/2 - MeasureText("Game Over!", 40)/2, 90, 40, RED);
 
-    if (IsKeyPressed(KEY_R)) {
-        InitGame();
+    const char* finalLine = TextFormat("Final Score: %d", (int)score);
+    DrawText(finalLine, SCREEN_WIDTH/2 - MeasureText(finalLine, 20)/2, 145, 20, BLACK);
+
+    DrawText("HIGH SCORES", SCREEN_WIDTH/2 - MeasureText("HIGH SCORES", 24)/2, 195, 24, DARKGRAY);
+    scoreboard.Draw(SCREEN_WIDTH/2 - 125, 235, 20, lastRank);
+
+    int rows = (scoreboard.Count() > 0) ? scoreboard.Count() : 1;
+    int y = 235 + rows * 28 + 20;
+
+    // while the initials are still being typed, that is the only prompt shown
+    if (!scoreSubmitted) {
+        const char* ask = "New high score! Enter your initials:";
+        DrawText(ask, SCREEN_WIDTH/2 - MeasureText(ask, 20)/2, y, 20, ORANGE);
+        nameEntry.Draw(SCREEN_WIDTH/2 - 30, y + 28, 40);
+        const char* ok = "ENTER to confirm  /  ESC to skip";
+        DrawText(ok, SCREEN_WIDTH/2 - MeasureText(ok, 16)/2, y + 76, 16, GRAY);
+        return;
     }
+
+    DrawText("Press R to Restart", SCREEN_WIDTH/2 - MeasureText("Press R to Restart", 20)/2, y, 20, BLACK);
+    DrawText("ESC for Menu", SCREEN_WIDTH/2 - MeasureText("ESC for Menu", 20)/2, y + 28, 20, DARKGRAY);
 }
 
