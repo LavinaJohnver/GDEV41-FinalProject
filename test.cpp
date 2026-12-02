@@ -17,11 +17,14 @@
 #define MAX_CATCHUP 0.25f       // most time one frame can catch up on
 
 // PLATFORM SETTINGS
-#define PLATFORM_WIDTH 100
-#define PLATFORM_HEIGHT 10
-#define MAX_PLATFORMS 10
-#define MIN_X_GAP 30.0f   // least empty horizontal space between one platform and the next
-#define MIN_Y_GAP 70.0f   // least empty vertical space between one platform and the next
+#define PLATFORM_WIDTH 70
+#define PLATFORM_HEIGHT 12
+#define PLATFORM_TEX_SURFACE 0.10f // rock top edge
+#define MAX_PLATFORMS 12
+#define MIN_X_GAP 30.0f   
+#define MIN_Y_GAP 70.0f   
+#define MAX_X_GAP 300.0f  
+#define MAX_Y_GAP 500.0f  
 
 // PLAYER SETTINGS
 #define PLAYER_WIDTH 75
@@ -112,11 +115,13 @@ bool scoreSubmitted = false;
 
 Rectangle WallOfFlesh = {0, 0, WALL_WIDTH, SCREEN_HEIGHT};
 Texture2D wallTex = { 0 };
-Texture2D bgTex = { 0 };
 Music bgm = { 0 };
 Sound jumpSfx = { 0 };
 Sound runSfx = { 0 };
 Sound hookSfx = { 0 };
+Texture2D platformTex = { 0 };
+Texture2D game_backgroundTex = { 0 };
+Texture2D menu_backgroundTex = { 0 };
 PowerUp powerUp;
 float powerUpSpawnTimer = 0;
 float jumpBoostTimeLeft = 0;
@@ -375,7 +380,10 @@ public:
     void Begin() override {
         animator.Load();
         wallTex = ResourceManager::GetInstance()->GetTexture("sprites/environment/wallofflesh.png");
-        bgTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/background.png");
+        platformTex = ResourceManager::GetInstance()->GetTexture("sprites/environment/platform.png");
+        game_backgroundTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/game_background.png");
+        menu_backgroundTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/menu_background.png");
+
         InitGame();
         settings_menu.Close();
         showControls = true;
@@ -854,15 +862,45 @@ void UpdatePowerUps(float deltaTime) {
 }
 
 void DrawGame() {
-    if (bgTex.id > 0) {
-            Rectangle src  = { 0.0f, 0.0f, (float)bgTex.width, (float)bgTex.height };
-            Rectangle dest = { 0.0f, 0.0f, (float)GetScreenWidth(), (float)GetScreenHeight() };
-            DrawTexturePro(bgTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+    if (game_backgroundTex.id > 0) {
+        // full screen height, width taken from the texture's own shape so it is not stretched
+        float drawH = (float)SCREEN_HEIGHT;
+        float drawW = drawH * ((float)game_backgroundTex.width / (float)game_backgroundTex.height);
+
+        // score is distance travelled, so the background rides along with the world at 30%
+        // speed for parallax; it needs no state of its own and resets when the run does
+        float offset = fmodf(score * 3.0f, drawW);
+
+        Rectangle src = { 0.0f, 0.0f, (float)game_backgroundTex.width, (float)game_backgroundTex.height };
+
+        // the art tiles seamlessly, so copies butted together loop forever
+        for (float x = -offset; x < SCREEN_WIDTH; x += drawW) {
+            Rectangle dest = { x, 0.0f, drawW, drawH };
+            DrawTexturePro(game_backgroundTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
         }
+    }
             
     for (int i = 0; i < MAX_PLATFORMS; i++) {
-        if (platforms[i].active) {
-            DrawRectangleRec(platforms[i].rect, WHITE);
+        if (!platforms[i].active) continue;
+
+        if (platformTex.id > 0) {
+            // hitbox under texture sprite
+            float scaleW = platforms[i].rect.width / (float)platformTex.width;
+            float scaleH = platforms[i].rect.height /
+                           ((float)platformTex.height * (1.0f - PLATFORM_TEX_SURFACE));
+            float scale  = fmaxf(scaleW, scaleH);
+
+            float drawW = platformTex.width  * scale;
+            float drawH = platformTex.height * scale;
+
+            Rectangle src  = { 0.0f, 0.0f, (float)platformTex.width, (float)platformTex.height };
+            Rectangle dest = { platforms[i].rect.x + (platforms[i].rect.width - drawW) * 0.5f,
+                               platforms[i].rect.y - drawH * PLATFORM_TEX_SURFACE,
+                               drawW, drawH };
+
+            DrawTexturePro(platformTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+        } else {
+            DrawRectangleRec(platforms[i].rect, WHITE);   // fallback if the png is missing
         }
     }
 
