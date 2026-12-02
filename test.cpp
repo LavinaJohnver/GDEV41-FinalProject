@@ -112,7 +112,8 @@ bool scoreSubmitted = false;
 
 Rectangle WallOfFlesh = {0, 0, WALL_WIDTH, SCREEN_HEIGHT};
 Texture2D wallTex = { 0 };
-Texture2D bgTex = { 0 };
+Texture2D game_backgroundTex = { 0 };
+Texture2D menu_backgroundTex = { 0 };
 PowerUp powerUp;
 float powerUpSpawnTimer = 0;
 float jumpBoostTimeLeft = 0;
@@ -344,17 +345,18 @@ void DrawHook() {
 }
 
 // ---------------------------------------------------------------- debug view
-// shows player collision box on top of the sprite; toggle with F1
+// toggle with F1
+// shows collision boxes for player
 void DrawHitboxes() {
     if (!showHitboxes) return;
 
-    // the box every collision check actually uses
+    // box collision checks actually use
     DrawRectangleLinesEx(player.rect, 2.0f, LIME);
 
-    // where the sprite actually lands, so you can see the feet line up
+    // where sprite actually is
     DrawRectangleLinesEx(animator.SpriteDest(), 1.0f, Fade(MAGENTA, 0.6f));
 
-    // the point the rope hangs from, and what the rope rule measures to
+    // the point the rope hangs from and what max range measures to
     DrawCircleV(PlayerCenter(), 3.0f, MAGENTA);
 }
 
@@ -366,7 +368,9 @@ public:
     void Begin() override {
         animator.Load();
         wallTex = ResourceManager::GetInstance()->GetTexture("sprites/environment/wallofflesh.png");
-        bgTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/background.png");
+        game_backgroundTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/game_background.png");
+        menu_backgroundTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/menu_background.png");
+
         InitGame();
         settings_menu.Close();
         showControls = true;
@@ -777,21 +781,21 @@ void UpdatePowerUps(float deltaTime) {
 }
 
 void DrawGame() {
-    if (bgTex.id > 0) {
+    if (game_backgroundTex.id > 0) {
         // full screen height, width taken from the texture's own shape so it is not stretched
         float drawH = (float)SCREEN_HEIGHT;
-        float drawW = drawH * ((float)bgTex.width / (float)bgTex.height);
+        float drawW = drawH * ((float)game_backgroundTex.width / (float)game_backgroundTex.height);
 
         // score is distance travelled, so the background rides along with the world at 30%
         // speed for parallax; it needs no state of its own and resets when the run does
         float offset = fmodf(score * 3.0f, drawW);
 
-        Rectangle src = { 0.0f, 0.0f, (float)bgTex.width, (float)bgTex.height };
+        Rectangle src = { 0.0f, 0.0f, (float)game_backgroundTex.width, (float)game_backgroundTex.height };
 
         // the art tiles seamlessly, so copies butted together loop forever
         for (float x = -offset; x < SCREEN_WIDTH; x += drawW) {
             Rectangle dest = { x, 0.0f, drawW, drawH };
-            DrawTexturePro(bgTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+            DrawTexturePro(game_backgroundTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
         }
     }
             
