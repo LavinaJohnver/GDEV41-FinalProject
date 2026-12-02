@@ -8,7 +8,8 @@
 #include "ui.hpp"
 
 class MainMenuScene : public Scene {
-    const char* title = "<insert title here>";
+    const char* title = "SWINGING SCOTT";
+    const char* subtext = "IN HELL";
 
     MenuButton start_button;
     MenuButton settings_button;
@@ -29,7 +30,7 @@ public:
     void End() override {}
 
     void Update() override {
-        // while settings are open, the menu buttons underneath don't react
+        // while settings are open menu buttons dont work
         if (settings_menu.IsOpen()) {
             settings_menu.Update();
             return;
@@ -49,6 +50,7 @@ public:
         const int title_size = 50;
         int title_width = MeasureText(title, title_size);
         DrawText(title, (GetScreenWidth() - title_width) / 2, 120, title_size, BLACK);
+        DrawText(subtext, (GetScreenWidth() - title_width) / 2 + 350, 170, 30, BLACK);
 
         start_button.Draw();
         settings_button.Draw();

@@ -10,14 +10,14 @@
 
 // -------------------------- CONSTANTS
 #define SCREEN_WIDTH 1280
-#define SCREEN_HEIGHT 720
+#define SCREEN_HEIGHT 960
 #define TIMESTEP (1.0f / 60.0f) // defined physics step
 #define MAX_CATCHUP 0.25f       // most time one frame can catch up on
 
 // PLATFORM SETTINGS
 #define PLATFORM_WIDTH 100
 #define PLATFORM_HEIGHT 10
-#define MAX_PLATFORMS 10
+#define MAX_PLATFORMS 12
 #define MIN_X_GAP 30.0f   // least empty horizontal space between one platform and the next
 #define MIN_Y_GAP 70.0f   // least empty vertical space between one platform and the next
 
@@ -31,7 +31,9 @@
 #define GRAVITY 700.0f
 #define JUMP_FORCE 400.0f
 #define SCROLL_SPEED 150.0f
-#define WALL_WIDTH 100
+#define WALL_WIDTH 300
+#define WALL_ANIM_RANGE 20.0f
+#define WALL_ANIM_SPEED 0.35f
 #define POWERUP_SIZE 30
 #define POWERUP_DURATION 5.0f
 #define BOOST_MULTIPLIER 1.5f
@@ -40,7 +42,7 @@
 
 //  GRAPPLING HOOK SETTINGS
 #define HOOK_SPEED 2000.0f      // how fast the hook head is
-#define MAX_ROPE_LENGTH 520.0f  // max hook range
+#define MAX_ROPE_LENGTH 920.0f  // max hook range
 #define MIN_ROPE_LENGTH 40.0f   // min hook length
 #define REEL_SPEED 150.0f       // rope pulled in (W) or let out (S) per second
 #define SWING_CONTROL 450.0f    // how hard A/D push a swing along. Bigger = snappy, smaller = sluggishy
@@ -710,6 +712,24 @@ void UpdatePowerUps(float deltaTime) {
 }
 
 void DrawGame() {
+    if (bgTex.id > 0) {
+        // full screen height, width taken from the texture's own shape so it is not stretched
+        float drawH = (float)SCREEN_HEIGHT;
+        float drawW = drawH * ((float)bgTex.width / (float)bgTex.height);
+
+        // score is distance travelled, so the background rides along with the world at 30%
+        // speed for parallax; it needs no state of its own and resets when the run does
+        float offset = fmodf(score * 3.0f, drawW);
+
+        Rectangle src = { 0.0f, 0.0f, (float)bgTex.width, (float)bgTex.height };
+
+        // the art tiles seamlessly, so copies butted together loop forever
+        for (float x = -offset; x < SCREEN_WIDTH; x += drawW) {
+            Rectangle dest = { x, 0.0f, drawW, drawH };
+            DrawTexturePro(bgTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+        }
+    }
+            
     for (int i = 0; i < MAX_PLATFORMS; i++) {
         if (platforms[i].active) {
             DrawRectangleRec(platforms[i].rect, BLUE);
@@ -720,9 +740,20 @@ void DrawGame() {
         DrawRectangleRec(powerUp.rect, (powerUp.type == POWERUP_JUMP) ? GREEN : DARKBLUE);
         DrawRectangleLinesEx(powerUp.rect, 2, BLACK);
     }
+    
+    if (wallTex.id > 0) {
+        float tileH = SCREEN_HEIGHT + WALL_ANIM_RANGE * 2.0f;
+        float drawW = tileH * ((float)wallTex.width / (float)wallTex.height);
+        float drawX = WallOfFlesh.x + WALL_WIDTH - drawW - 30;
 
-    DrawRectangleRec(WallOfFlesh, RED);
+        Rectangle src = { 0.0f, 0.0f, (float)wallTex.width, (float)wallTex.height };
 
+        float bob = sinf((float)GetTime() * WALL_ANIM_SPEED * 2.0f * PI) * WALL_ANIM_RANGE;
+
+        Rectangle dest = { drawX, bob - WALL_ANIM_RANGE, drawW, tileH };
+        DrawTexturePro(wallTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+    }
+    
     DrawHook();
 
     DrawText(TextFormat("Score: %d", (int)score), 10, 10, 20, BLACK);
