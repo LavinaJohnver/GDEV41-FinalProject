@@ -7,6 +7,7 @@
 #include "main_menu_scene.hpp"
 #include "settings_menu.hpp"
 #include "player_animator.hpp"
+#include "scoreboard.hpp"
 
 // -------------------------- CONSTANTS
 #define SCREEN_WIDTH 1280
@@ -58,8 +59,8 @@ typedef struct {
 } Platform;
 
 typedef enum {
-    POWERUP_JUMP,  // green box
-    POWERUP_SPEED  // blue box
+    POWERUP_JUMP,  // green 
+    POWERUP_SPEED  // blue 
 } PowerUpType;
 
 typedef struct {
@@ -100,8 +101,18 @@ typedef struct {
 Platform platforms[MAX_PLATFORMS];
 Player player;
 float score = 0;
+float scrollSpeed = SCROLL_SPEED;  // current scroll speed, ramps up as the score rises; reset in InitGame
 bool gameOver = false;
+
+// scoreboard variables
+Scoreboard scoreboard;
+NameEntry  nameEntry;        // the initials box
+int  lastRank = -1;          // row previous run landed on, -1 if it missed
+bool scoreSubmitted = false;
+
 Rectangle WallOfFlesh = {0, 0, WALL_WIDTH, SCREEN_HEIGHT};
+Texture2D wallTex = { 0 };
+Texture2D bgTex = { 0 };
 PowerUp powerUp;
 float powerUpSpawnTimer = 0;
 float jumpBoostTimeLeft = 0;
@@ -115,7 +126,6 @@ PlayerAnimator animator;      // player sprite animator, handles pose and animat
 
 bool showHitboxes = false;   // debug view, toggled with F1
 
-// top-right button that opens the pause / settings menu (ESC does the same)
 MenuButton pauseButton = { { SCREEN_WIDTH - 130, 10, 120, 40 }, "Pause" };
 
 // Function prototypes
@@ -131,6 +141,8 @@ void ReleaseHook();
 void UpdateHook(float deltaTime);
 void DrawHook();
 void DrawHitboxes();
+void SyncAnimator(float deltaTime);
+void DrawControlsScreen();
 
 // vector helpers
 static Vector2 V2Add(Vector2 a, Vector2 b)      { return (Vector2){ a.x + b.x, a.y + b.y }; }
@@ -346,15 +358,18 @@ void DrawHitboxes() {
     DrawCircleV(PlayerCenter(), 3.0f, MAGENTA);
 }
 
-// The platformer gameplay, wrapped as a scene
 class GameScene : public Scene {
-    SettingsMenu settings_menu;   // pause menu: volume, restart, return to menu
+    SettingsMenu settings_menu;  
+    bool showControls = false;    
 
 public:
     void Begin() override {
         animator.Load();
+        wallTex = ResourceManager::GetInstance()->GetTexture("sprites/environment/wallofflesh.png");
+        bgTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/background.png");
         InitGame();
         settings_menu.Close();
+        showControls = true;
     }
 
     void End() override {
@@ -362,7 +377,7 @@ public:
     }
 
     void Update() override {
-        // the game is frozen while the menu is open
+        // freeze game while menu is open
         if (settings_menu.IsOpen()) {
             switch (settings_menu.Update()) {
                 case SETTINGS_RESTART:
@@ -372,11 +387,40 @@ public:
                     if (GetSceneManager() != nullptr) GetSceneManager()->SwitchScene(SCENE_MAIN_MENU);
                     break;
                 case SETTINGS_CLOSE:
-                    // the mouse may have been let go while paused; don't stay hooked
+                    // the mouse may have been let go while paused (don't stay hooked)
                     if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) ReleaseHook();
                     break;
                 default:
                     break;
+            }
+            return;
+        }
+
+        // freeze game until the player has seen the controls
+        if (showControls) {
+            if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                showControls = false;
+            }
+            return;
+        }
+
+        // game over then ask for initials if run made it onto leaderboard + wait for R / ESC
+        if (gameOver) {
+            if (!scoreSubmitted) {
+                if (scoreboard.RankFor((int)score) < 0) {
+                    scoreSubmitted = true;        // rip, didn't get in
+                } else if (IsKeyPressed(KEY_ESCAPE)) {
+                    scoreSubmitted = true;        // skipped so the run goes unrecorded
+                } else if (nameEntry.Update()) {
+                    lastRank = scoreboard.Submit(nameEntry.Name(), (int)score);
+                    scoreSubmitted = true;
+                }
+                return;
+            }
+
+            if (IsKeyPressed(KEY_R)) InitGame();
+            if (IsKeyPressed(KEY_ESCAPE) && GetSceneManager() != nullptr) {
+                GetSceneManager()->SwitchScene(SCENE_MAIN_MENU);
             }
             return;
         }
@@ -386,8 +430,6 @@ public:
             return;
         }
 
-        // debug toggle lives here rather than in UpdateGame, so it still works
-        // while the game-over screen is up
         if (IsKeyPressed(KEY_F1)) showHitboxes = !showHitboxes;
 
         UpdateGame(GetFrameTime());
@@ -399,10 +441,15 @@ public:
         } else {
             DrawGame();
             animator.Draw();
-            DrawHitboxes();   // on top of the sprite, so the box is never hidden by it
+            DrawHitboxes();
         }
 
-        if (!settings_menu.IsOpen()) pauseButton.Draw();
+        if (showControls) {
+            DrawControlsScreen();
+            return;
+        }
+
+        if (!gameOver && !settings_menu.IsOpen()) pauseButton.Draw();
         settings_menu.Draw();
     }
 };
@@ -410,8 +457,10 @@ public:
 int main() {
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Platformer");
     InitAudioDevice();
-    SetExitKey(KEY_NULL);   // ESC opens the pause menu instead of closing the game
+    SetExitKey(KEY_NULL);
     SetTargetFPS(60);
+
+    scoreboard.Load();
 
     SceneManager scene_manager;
 
@@ -457,11 +506,14 @@ void InitGame() {
     player.velocity = (Vector2){0, 0};
     player.onGround = false;
 
+    // spawn platforms at random heights and x positions
     for (int i = 0; i < MAX_PLATFORMS; i++) {
         platforms[i].rect = (Rectangle){(float)GetRandomValue(WALL_WIDTH + PLAYER_WIDTH, SCREEN_WIDTH * 2), (float)GetRandomValue(0, SCREEN_HEIGHT - PLATFORM_HEIGHT), PLATFORM_WIDTH, PLATFORM_HEIGHT};
         platforms[i].timeLeft = 1.0f; 
         platforms[i].active = true;
     }
+
+    scrollSpeed = SCROLL_SPEED;
 
     // Guarantee a platform under the player at the start
     platforms[0].rect = (Rectangle){WALL_WIDTH + 80, SCREEN_HEIGHT - PLAYER_HEIGHT, PLATFORM_WIDTH, PLATFORM_HEIGHT};
@@ -488,6 +540,25 @@ void InitGame() {
 
     score = 0;
     gameOver = false;
+    scoreSubmitted = false;
+    lastRank = -1;
+    nameEntry.Reset();
+
+    // give the animator the starting state so the sprite is drawn in the right
+    // place even before the first UpdateGame (i.e. behind the controls screen)
+    SyncAnimator(0.0f);
+}
+
+// Send required stuff to animator
+void SyncAnimator(float deltaTime) {
+    PlayerState view;
+    view.rect         = player.rect;                    // hitbox
+    view.velocity     = player.velocity;                // velocity
+    view.onGround     = player.onGround;                // on ground
+    view.hookAttached = (hook.state == HOOK_ATTACHED);  // if hook hit smth
+    view.hookPosition = hook.position;                  // where the hook is
+
+    animator.Update(deltaTime, view);
 }
 
 void UpdateGame(float deltaTime) {
@@ -550,8 +621,10 @@ void UpdateGame(float deltaTime) {
     player.rect.y += player.velocity.y * deltaTime;
     player.rect.x += player.velocity.x * deltaTime;
 
+    scrollSpeed += 0.01f * (score / 100.0f) * deltaTime;
+
     for (int i = 0; i < MAX_PLATFORMS; i++) {
-        platforms[i].rect.x -= SCROLL_SPEED * deltaTime;
+        platforms[i].rect.x -= scrollSpeed * deltaTime;
 
         // when goes past left edge respawns at right edge 
         if (platforms[i].rect.x + platforms[i].rect.width < 0) {
@@ -591,7 +664,7 @@ void UpdateGame(float deltaTime) {
         //     platforms[i].rect.x = SCREEN_WIDTH + (float)GetRandomValue(0, 200);
         // }
     }
-    score += SCROLL_SPEED * deltaTime * 0.1f;
+    score += scrollSpeed * deltaTime * 0.1f;   // score = distance travelled
 
     UpdatePowerUps(deltaTime);
 
@@ -629,7 +702,7 @@ void UpdateGame(float deltaTime) {
 
     // make it so player scrolls left w the platforms
     if (player.onGround) {
-        player.rect.x -= SCROLL_SPEED * deltaTime;
+        player.rect.x -= scrollSpeed * deltaTime;
     }
 
     if (player.rect.y > SCREEN_HEIGHT) {
@@ -640,15 +713,7 @@ void UpdateGame(float deltaTime) {
         gameOver = true;
     }
 
-    // Send required stuff to animator
-    PlayerState view;
-    view.rect         = player.rect;                    // hitbox
-    view.velocity     = player.velocity;                // velocity
-    view.onGround     = player.onGround;                // on ground
-    view.hookAttached = (hook.state == HOOK_ATTACHED);  // if hook hit smth
-    view.hookPosition = hook.position;                  // where the hook is
-
-    animator.Update(deltaTime, view);
+    SyncAnimator(deltaTime);
 }
 
 void ResetPlatforms(Platform* platforms, int count) {
@@ -659,7 +724,7 @@ void ResetPlatforms(Platform* platforms, int count) {
     }
 }
 
-// Places a random power-up on top of a platform in the right half of the screen (or just past it)
+// Places a random power-up on top of a platform in the right half of the screen
 void TrySpawnPowerUp() {
     int candidates[MAX_PLATFORMS];
     int count = 0;
@@ -674,7 +739,7 @@ void TrySpawnPowerUp() {
         return;
     }
 
-    Rectangle p = platforms[candidates[GetRandomValue(0, count - 1)]].rect;
+    Rectangle p = platforms[candidates[GetRandomValue(0, count - 1)]].rect; 
     powerUp.rect = (Rectangle){p.x + (p.width - POWERUP_SIZE) / 2, p.y - POWERUP_SIZE, POWERUP_SIZE, POWERUP_SIZE};
     powerUp.type = (GetRandomValue(0, 1) == 0) ? POWERUP_JUMP : POWERUP_SPEED;
     powerUp.active = true;
@@ -693,7 +758,7 @@ void UpdatePowerUps(float deltaTime) {
     }
 
     // scrolls with the platforms
-    powerUp.rect.x -= SCROLL_SPEED * deltaTime;
+    powerUp.rect.x -= scrollSpeed * deltaTime;
 
     if (CheckCollisionRecs(player.rect, powerUp.rect)) {
         if (powerUp.type == POWERUP_JUMP) {
@@ -732,7 +797,7 @@ void DrawGame() {
             
     for (int i = 0; i < MAX_PLATFORMS; i++) {
         if (platforms[i].active) {
-            DrawRectangleRec(platforms[i].rect, BLUE);
+            DrawRectangleRec(platforms[i].rect, WHITE);
         }
     }
 
@@ -757,6 +822,7 @@ void DrawGame() {
     DrawHook();
 
     DrawText(TextFormat("Score: %d", (int)score), 10, 10, 20, BLACK);
+    DrawText(TextFormat("Best: %d", scoreboard.Best()), 200, 10, 20, DARKGRAY);
 
     int hudY = 35;
     if (jumpBoostTimeLeft > 0) {
@@ -772,14 +838,69 @@ void DrawGame() {
     }
 }
 
-void DrawGameOverScreen() {
-    DrawText("Game Over!", SCREEN_WIDTH/2 - MeasureText("Game Over!", 40)/2, SCREEN_HEIGHT/2 - 20, 40, RED);
-    DrawText(TextFormat("Final Score: %d", (int)score), SCREEN_WIDTH/2 - MeasureText(TextFormat("Final Score: %d", (int)score), 20)/2, SCREEN_HEIGHT/2 + 30, 20, BLACK);
-    DrawText("Press R to Restart", SCREEN_WIDTH/2 - MeasureText("Press R to Restart", 20)/2, SCREEN_HEIGHT/2 + 60, 20, BLACK);
-    DrawText("ESC for Menu", SCREEN_WIDTH/2 - MeasureText("ESC for Menu", 20)/2, SCREEN_HEIGHT/2 + 90, 20, DARKGRAY);
+void DrawControlsScreen() {
+    DrawRectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, Fade(BLACK, 0.5f));
 
-    if (IsKeyPressed(KEY_R)) {
-        InitGame();
+    Rectangle panel = { (SCREEN_WIDTH - 620) / 2.0f, (SCREEN_HEIGHT - 520) / 2.0f, 620, 520 };
+    DrawRectangleRec(panel, RAYWHITE);
+    DrawRectangleLinesEx(panel, 4, DARKGRAY);
+
+    const char* title = "Controls";
+    DrawText(title, (int)(panel.x + (panel.width - MeasureText(title, 40)) / 2), (int)panel.y + 25, 40, BLACK);
+
+    const char* keys[] = {
+        "A / D", "SPACE", "S", "Left Click", "W / S", "SPACE", "ESC",
+    };
+    const char* actions[] = {
+        "Move left / right",
+        "Jump (hold for higher)",
+        "Drop through a platform",
+        "Hold to grapple, release to let go",
+        "Reel rope in / out (while hooked)",
+        "Jump off the rope (while hooked)",
+        "Pause",
+    };
+    const int count = sizeof(keys) / sizeof(keys[0]);
+
+    int y = (int)panel.y + 95;
+    for (int i = 0; i < count; i++) {
+        DrawText(keys[i],    (int)panel.x + 40,  y, 22, DARKBLUE);
+        DrawText(actions[i], (int)panel.x + 200, y, 22, BLACK);
+        y += 34;
     }
+
+    const char* hint = "Don't touch the red wall or fall off the screen!";
+    DrawText(hint, (int)(panel.x + (panel.width - MeasureText(hint, 20)) / 2), y + 10, 20, RED);
+    if (((int)(GetTime() * 2)) % 2 == 0) {
+        const char* prompt = "Press SPACE or click to start";
+        DrawText(prompt, (int)(panel.x + (panel.width - MeasureText(prompt, 24)) / 2),
+                 (int)(panel.y + panel.height - 50), 24, DARKGRAY);
+    }
+}
+
+void DrawGameOverScreen() {
+    DrawText("Game Over!", SCREEN_WIDTH/2 - MeasureText("Game Over!", 40)/2, 90, 40, RED);
+
+    const char* finalLine = TextFormat("Final Score: %d", (int)score);
+    DrawText(finalLine, SCREEN_WIDTH/2 - MeasureText(finalLine, 20)/2, 145, 20, BLACK);
+
+    DrawText("HIGH SCORES", SCREEN_WIDTH/2 - MeasureText("HIGH SCORES", 24)/2, 195, 24, DARKGRAY);
+    scoreboard.Draw(SCREEN_WIDTH/2 - 125, 235, 20, lastRank);
+
+    int rows = (scoreboard.Count() > 0) ? scoreboard.Count() : 1;
+    int y = 235 + rows * 28 + 20;
+
+    // while the initials are still being typed, that is the only prompt shown
+    if (!scoreSubmitted) {
+        const char* ask = "New high score! Enter your initials:";
+        DrawText(ask, SCREEN_WIDTH/2 - MeasureText(ask, 20)/2, y, 20, ORANGE);
+        nameEntry.Draw(SCREEN_WIDTH/2 - 30, y + 28, 40);
+        const char* ok = "ENTER to confirm  /  ESC to skip";
+        DrawText(ok, SCREEN_WIDTH/2 - MeasureText(ok, 16)/2, y + 76, 16, GRAY);
+        return;
+    }
+
+    DrawText("Press R to Restart", SCREEN_WIDTH/2 - MeasureText("Press R to Restart", 20)/2, y, 20, BLACK);
+    DrawText("ESC for Menu", SCREEN_WIDTH/2 - MeasureText("ESC for Menu", 20)/2, y + 28, 20, DARKGRAY);
 }
 
