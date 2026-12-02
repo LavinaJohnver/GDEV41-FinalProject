@@ -58,8 +58,8 @@ typedef struct {
 } Platform;
 
 typedef enum {
-    POWERUP_JUMP,  // green 
-    POWERUP_SPEED  // blue 
+    POWERUP_JUMP,  // green
+    POWERUP_SPEED  // blue
 } PowerUpType;
 
 typedef struct {
@@ -114,6 +114,9 @@ Rectangle WallOfFlesh = {0, 0, WALL_WIDTH, SCREEN_HEIGHT};
 Texture2D wallTex = { 0 };
 Texture2D bgTex = { 0 };
 Music bgm = { 0 };
+Sound jumpSfx = { 0 };
+Sound runSfx = { 0 };
+Sound hookSfx = { 0 };
 PowerUp powerUp;
 float powerUpSpawnTimer = 0;
 float jumpBoostTimeLeft = 0;
@@ -210,8 +213,8 @@ static bool SegmentHitsRect(Vector2 a, Vector2 b, Rectangle r, Vector2* out) {
 }
 
 // ---------------------------------------------------------------- hook
-// shoots hook from the player's center toward cursor + if hook is 
-// already out it just gets replaced, so clicking again re-shoots 
+// shoots hook from the player's center toward cursor + if hook is
+// already out it just gets replaced, so clicking again re-shoots
 // instead of doing nothing
 void FireHook(Vector2 target) {
     Vector2 center = PlayerCenter();
@@ -222,6 +225,10 @@ void FireHook(Vector2 target) {
     hook.position = center;
     hook.velocity = V2Scale(dir, HOOK_SPEED);
     hook.attachedPlatform = -1;
+    
+    if (hookSfx.frameCount > 0) {
+        PlaySound(hookSfx);
+    }
 }
 
 // lets go of the rope and puts the hook away + keeps player.velocity
@@ -261,7 +268,7 @@ void UpdateHook(float deltaTime) {
             if (SegmentHitsRect(start, end, platforms[i].rect, &p)) {
                 float d = V2Length(V2Sub(p, start));
                 if (hitIndex < 0 || d < bestDist) {
-                    hitIndex = i; bestDist = d; hitPoint = p; 
+                    hitIndex = i; bestDist = d; hitPoint = p;
                 }
             }
         }
@@ -360,9 +367,9 @@ void DrawHitboxes() {
 }
 
 class GameScene : public Scene {
-    SettingsMenu settings_menu;  
-    bool showControls = false;  
-    bool wasPaused = false;  
+    SettingsMenu settings_menu;
+    bool showControls = false;
+    bool wasPaused = false;
 
 public:
     void Begin() override {
@@ -504,6 +511,9 @@ int main() {
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Platformer");
     InitAudioDevice();
     bgm = LoadMusicStream("sfx/bgm.mp3");
+    jumpSfx = LoadSound("sfx/jumping.mp3");
+    runSfx  = LoadSound("sfx/running.mp3");
+    hookSfx = LoadSound("sfx/hook.mp3");
     if (bgm.stream.buffer != nullptr) {
         bgm.looping = true;
     }
@@ -554,8 +564,10 @@ int main() {
     if (bgm.stream.buffer != nullptr) {
             UnloadMusicStream(bgm);
         }
-
-    CloseAudioDevice();
+    if (jumpSfx.frameCount > 0) UnloadSound(jumpSfx);
+    if (runSfx.frameCount > 0)  UnloadSound(runSfx);
+    if (hookSfx.frameCount > 0) UnloadSound(hookSfx);
+    
     CloseAudioDevice();
     CloseWindow();
     return 0;
@@ -569,7 +581,7 @@ void InitGame() {
     // spawn platforms at random heights and x positions
     for (int i = 0; i < MAX_PLATFORMS; i++) {
         platforms[i].rect = (Rectangle){(float)GetRandomValue(WALL_WIDTH + PLAYER_WIDTH, SCREEN_WIDTH * 2), (float)GetRandomValue(0, SCREEN_HEIGHT - PLATFORM_HEIGHT), PLATFORM_WIDTH, PLATFORM_HEIGHT};
-        platforms[i].timeLeft = 1.0f; 
+        platforms[i].timeLeft = 1.0f;
         platforms[i].active = true;
     }
 
@@ -634,6 +646,8 @@ void UpdateGame(float deltaTime) {
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !pauseButton.IsHovered()) FireHook(GetMousePosition());
     if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) ReleaseHook();
 
+    
+
     // S drops player through platform
     if (IsKeyPressed(KEY_S) && player.onGround && groundPlatform >= 0) {
         dropThroughPlatform = groundPlatform;
@@ -647,9 +661,11 @@ void UpdateGame(float deltaTime) {
             // jump off the rope: keep the swing momentum + a small jump
             ReleaseHook();
             player.velocity.y -= jumpForce * 0.6f;
+            if (jumpSfx.frameCount > 0) PlaySound(jumpSfx);
         } else if (player.velocity.y == 0) {
             player.velocity.y = -jumpForce;
             player.onGround = false;
+            if (jumpSfx.frameCount > 0) PlaySound(jumpSfx);
         }
     }
 
@@ -669,7 +685,7 @@ void UpdateGame(float deltaTime) {
     } else {
         // implement ground inertia, friction slows player down after leting go else, rely on air drag
         float accel = player.onGround ? (moveSpeed * GROUND_FRICTION) : SWING_CONTROL;
-        if (IsKeyDown(KEY_A)) player.velocity.x -= accel * deltaTime; 
+        if (IsKeyDown(KEY_A)) player.velocity.x -= accel * deltaTime;
         if (IsKeyDown(KEY_D)) player.velocity.x += accel * deltaTime;
 
         // momentum carried out of a swing bleeds off instead of lasting forever
@@ -687,7 +703,7 @@ void UpdateGame(float deltaTime) {
     for (int i = 0; i < MAX_PLATFORMS; i++) {
         platforms[i].rect.x -= scrollSpeed * deltaTime;
 
-        // when goes past left edge respawns at right edge 
+        // when goes past left edge respawns at right edge
         if (platforms[i].rect.x + platforms[i].rect.width < 0) {
             // don't stay hooked to a platform that is about to teleport
             if (hook.state == HOOK_ATTACHED && hook.attachedPlatform == i) ReleaseHook();
@@ -715,7 +731,7 @@ void UpdateGame(float deltaTime) {
             }
         }
 
-        // when goes past left edge respawns at right edge 
+        // when goes past left edge respawns at right edge
         // if (platforms[i].rect.x + platforms[i].rect.width < 0) {
         //     // don't stay hooked to a platform that is about to teleport
         //     if (hook.state == HOOK_ATTACHED && hook.attachedPlatform == i) ReleaseHook();
@@ -780,7 +796,7 @@ void UpdateGame(float deltaTime) {
 void ResetPlatforms(Platform* platforms, int count) {
     for (int i = 0; i < count; i++) {
         platforms[i].rect = (Rectangle){(float)GetRandomValue(0, SCREEN_WIDTH - PLATFORM_WIDTH), (float)GetRandomValue(0, SCREEN_HEIGHT - PLATFORM_HEIGHT), PLATFORM_WIDTH, PLATFORM_HEIGHT};
-        platforms[i].timeLeft = 3.0f; 
+        platforms[i].timeLeft = 3.0f;
         platforms[i].active = true;
     }
 }
@@ -800,7 +816,7 @@ void TrySpawnPowerUp() {
         return;
     }
 
-    Rectangle p = platforms[candidates[GetRandomValue(0, count - 1)]].rect; 
+    Rectangle p = platforms[candidates[GetRandomValue(0, count - 1)]].rect;
     powerUp.rect = (Rectangle){p.x + (p.width - POWERUP_SIZE) / 2, p.y - POWERUP_SIZE, POWERUP_SIZE, POWERUP_SIZE};
     powerUp.type = (GetRandomValue(0, 1) == 0) ? POWERUP_JUMP : POWERUP_SPEED;
     powerUp.active = true;
