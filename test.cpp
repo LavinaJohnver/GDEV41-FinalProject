@@ -24,8 +24,9 @@
 #define MAX_CATCHUP 0.25f       // most time one frame can catch up on
 
 // PLATFORM SETTINGS
-#define PLATFORM_WIDTH 100
-#define PLATFORM_HEIGHT 10
+#define PLATFORM_WIDTH 70
+#define PLATFORM_HEIGHT 12
+#define PLATFORM_TEX_SURFACE 0.10f // rock top edge
 #define MAX_PLATFORMS 12
 #define MIN_X_GAP 30.0f   
 #define MIN_Y_GAP 70.0f   
@@ -122,6 +123,7 @@ bool scoreSubmitted = false;
 
 Rectangle WallOfFlesh = {0, 0, WALL_WIDTH, SCREEN_HEIGHT};
 Texture2D wallTex = { 0 };
+Texture2D platformTex = { 0 };
 Texture2D game_backgroundTex = { 0 };
 Texture2D menu_backgroundTex = { 0 };
 PowerUp powerUp;
@@ -378,6 +380,7 @@ public:
     void Begin() override {
         animator.Load();
         wallTex = ResourceManager::GetInstance()->GetTexture("sprites/environment/wallofflesh.png");
+        platformTex = ResourceManager::GetInstance()->GetTexture("sprites/environment/platform.png");
         game_backgroundTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/game_background.png");
         menu_backgroundTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/menu_background.png");
 
@@ -820,8 +823,26 @@ void DrawGame() {
     }
             
     for (int i = 0; i < MAX_PLATFORMS; i++) {
-        if (platforms[i].active) {
-            DrawRectangleRec(platforms[i].rect, WHITE);
+        if (!platforms[i].active) continue;
+
+        if (platformTex.id > 0) {
+            // hitbox under texture sprite
+            float scaleW = platforms[i].rect.width / (float)platformTex.width;
+            float scaleH = platforms[i].rect.height /
+                           ((float)platformTex.height * (1.0f - PLATFORM_TEX_SURFACE));
+            float scale  = fmaxf(scaleW, scaleH);
+
+            float drawW = platformTex.width  * scale;
+            float drawH = platformTex.height * scale;
+
+            Rectangle src  = { 0.0f, 0.0f, (float)platformTex.width, (float)platformTex.height };
+            Rectangle dest = { platforms[i].rect.x + (platforms[i].rect.width - drawW) * 0.5f,
+                               platforms[i].rect.y - drawH * PLATFORM_TEX_SURFACE,
+                               drawW, drawH };
+
+            DrawTexturePro(platformTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+        } else {
+            DrawRectangleRec(platforms[i].rect, WHITE);   // fallback if the png is missing
         }
     }
 
