@@ -1,10 +1,3 @@
-// --------------------------------------------------------------------------
-// ui.hpp
-//
-// Holds small reusable widgets: MenuButton (a clickable labelled box) and Slider
-// (click or drag a bar to set a 0-1 value) that is used by the main menu/panels.
-// --------------------------------------------------------------------------
-
 #ifndef UI_HPP
 #define UI_HPP
 

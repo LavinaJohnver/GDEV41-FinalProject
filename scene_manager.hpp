@@ -1,13 +1,3 @@
-// --------------------------------------------------------------------------
-// scene_manager.hpp
-//
-// Manages the Scene base class every screen inherits via the SceneManager 
-// that swaps between the scenes. 
-//
-// Also manages resources via ResourceManager that loads each texture once 
-// instead of per scene.
-// --------------------------------------------------------------------------
-
 #ifndef SCENE_MANAGER
 #define SCENE_MANAGER
 

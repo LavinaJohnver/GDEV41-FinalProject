@@ -1,12 +1,3 @@
-// --------------------------------------------------------------------------
-// player_animator.hpp
-//
-// Manages Scott sprite as it is kept separate from how he moves. 
-
-// Manages the pose (idle / run / jump / grapple flight), steps the animation 
-// cycles, and scales each sprite so his body lines up with the hitbox.
-// --------------------------------------------------------------------------
-
 #ifndef PLAYER_ANIMATOR
 #define PLAYER_ANIMATOR
 
@@ -22,7 +13,7 @@
 #define SPRITE_NUDGE_Y 0.0f      // + moves him down
 
 // images were exported at different sizes, so each needs its own scale or he changes size between poses
-// how tall Scott's body is drawn, as multiple of the hitbox height; 1.111 works best trust
+// how tall Scott's body is drawn, as a multiple of the hitbox height; idk why but 1.111 works best trust
 #define CHAR_HEIGHT_RATIO 1.111f
 #define BODY_PX_RUN 120.0f        // body height inside one scott.png frame
 #define BODY_PX_IDLE 59.0f
