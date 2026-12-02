@@ -19,8 +19,10 @@
 #define PLATFORM_WIDTH 100
 #define PLATFORM_HEIGHT 10
 #define MAX_PLATFORMS 12
-#define MIN_X_GAP 30.0f   // least empty horizontal space between one platform and the next
-#define MIN_Y_GAP 70.0f   // least empty vertical space between one platform and the next
+#define MIN_X_GAP 30.0f   
+#define MIN_Y_GAP 70.0f   
+#define MAX_X_GAP 300.0f  
+#define MAX_Y_GAP 500.0f  
 
 // PLAYER SETTINGS
 #define PLAYER_WIDTH 75
@@ -645,16 +647,26 @@ void UpdateGame(float deltaTime) {
                 float edge = platforms[j].rect.x + platforms[j].rect.width;
                 if (edge > rightmost) { rightmost = edge; lastIdx = j; }
             }
-            platforms[i].rect.x = fmaxf(SCREEN_WIDTH, rightmost + MIN_X_GAP) + (float)GetRandomValue(0, 120);
+            float xGap = (float)GetRandomValue((int)MIN_X_GAP, (int)MAX_X_GAP);
+            platforms[i].rect.x = fmaxf(SCREEN_WIDTH, rightmost + xGap);
 
-            // re-roll the height until it is far enough from the platform before it
+            // set the height relative to the platform before it
             if (lastIdx >= 0) {
                 float refY = platforms[lastIdx].rect.y;
-                int tries = 0;
-                while (fabsf(platforms[i].rect.y - refY) < MIN_Y_GAP && tries < 10) {
-                    platforms[i].rect.y = (float)GetRandomValue(0, SCREEN_HEIGHT - PLATFORM_HEIGHT);
-                    tries++;
-                }
+                float maxY = SCREEN_HEIGHT - PLATFORM_HEIGHT;
+
+                float upRoom   = refY;          // how far it can move up before leaving the screen
+                float downRoom = maxY - refY;   // and down
+
+                bool canUp   = upRoom   >= MIN_Y_GAP;
+                bool canDown = downRoom >= MIN_Y_GAP;
+
+                float yGap = (float)GetRandomValue((int)MIN_Y_GAP, (int)MAX_Y_GAP);
+                bool goUp = canUp && (!canDown || GetRandomValue(0, 1) == 0);
+
+                // if neither way has room, the random height from ResetPlatforms stands
+                if (goUp)         platforms[i].rect.y = refY - fminf(yGap, upRoom);
+                else if (canDown) platforms[i].rect.y = refY + fminf(yGap, downRoom);
             }
         }
 
