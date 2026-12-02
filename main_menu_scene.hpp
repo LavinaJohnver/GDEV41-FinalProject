@@ -5,6 +5,7 @@
 
 #include "scene_manager.hpp"
 #include "settings_menu.hpp"
+#include "scoreboard.hpp"
 #include "ui.hpp"
 
 class MainMenuScene : public Scene {
@@ -13,6 +14,7 @@ class MainMenuScene : public Scene {
     MenuButton start_button;
     MenuButton settings_button;
     SettingsMenu settings_menu;
+    Scoreboard scoreboard;
 
 public:
     void Begin() override {
@@ -24,6 +26,7 @@ public:
         settings_button = { { center_x, 350, button_width, button_height }, "Settings" };
 
         settings_menu.Close();
+        scoreboard.Load();
     }
 
     void End() override {}
@@ -52,6 +55,10 @@ public:
 
         start_button.Draw();
         settings_button.Draw();
+
+        // draw high scores on right
+        DrawText("HIGH SCORES", 820, 230, 24, DARKGRAY);
+        scoreboard.Draw(820, 266, 20);
 
         settings_menu.Draw();
     }
