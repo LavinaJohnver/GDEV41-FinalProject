@@ -1,3 +1,11 @@
+// --------------------------------------------------------------------------
+// main.cpp
+//
+// Swinging Scott: IN HELL
+// Holds tuning constants, structs for player, platform, hook, powerups,
+// as well as the physics and drawing logic.
+// --------------------------------------------------------------------------
+
 #include "raylib.h"
 #include "stdlib.h"
 #include "stdio.h"
@@ -12,16 +20,18 @@
 
 // -------------------------- CONSTANTS
 #define SCREEN_WIDTH 1280
-#define SCREEN_HEIGHT 720
+#define SCREEN_HEIGHT 960
 #define TIMESTEP (1.0f / 60.0f) // defined physics step
 #define MAX_CATCHUP 0.25f       // most time one frame can catch up on
 
 // PLATFORM SETTINGS
 #define PLATFORM_WIDTH 100
 #define PLATFORM_HEIGHT 10
-#define MAX_PLATFORMS 10
-#define MIN_X_GAP 30.0f   // least empty horizontal space between one platform and the next
-#define MIN_Y_GAP 70.0f   // least empty vertical space between one platform and the next
+#define MAX_PLATFORMS 12
+#define MIN_X_GAP 30.0f   
+#define MIN_Y_GAP 70.0f   
+#define MAX_X_GAP 300.0f  
+#define MAX_Y_GAP 500.0f  
 
 // PLAYER SETTINGS
 #define PLAYER_WIDTH 75
@@ -33,7 +43,9 @@
 #define GRAVITY 700.0f
 #define JUMP_FORCE 400.0f
 #define SCROLL_SPEED 150.0f
-#define WALL_WIDTH 100
+#define WALL_WIDTH 300
+#define WALL_ANIM_RANGE 20.0f
+#define WALL_ANIM_SPEED 0.35f
 #define POWERUP_SIZE 30
 #define POWERUP_DURATION 5.0f
 #define BOOST_MULTIPLIER 1.5f
@@ -42,7 +54,7 @@
 
 //  GRAPPLING HOOK SETTINGS
 #define HOOK_SPEED 2000.0f      // how fast the hook head is
-#define MAX_ROPE_LENGTH 520.0f  // max hook range
+#define MAX_ROPE_LENGTH 920.0f  // max hook range
 #define MIN_ROPE_LENGTH 40.0f   // min hook length
 #define REEL_SPEED 150.0f       // rope pulled in (W) or let out (S) per second
 #define SWING_CONTROL 450.0f    // how hard A/D push a swing along. Bigger = snappy, smaller = sluggishy
@@ -112,7 +124,8 @@ bool scoreSubmitted = false;
 
 Rectangle WallOfFlesh = {0, 0, WALL_WIDTH, SCREEN_HEIGHT};
 Texture2D wallTex = { 0 };
-Texture2D bgTex = { 0 };
+Texture2D game_backgroundTex = { 0 };
+Texture2D menu_backgroundTex = { 0 };
 Music bgm = { 0 };
 PowerUp powerUp;
 float powerUpSpawnTimer = 0;
@@ -345,17 +358,18 @@ void DrawHook() {
 }
 
 // ---------------------------------------------------------------- debug view
-// shows player collision box on top of the sprite; toggle with F1
+// toggle with F1
+// shows collision boxes for player
 void DrawHitboxes() {
     if (!showHitboxes) return;
 
-    // the box every collision check actually uses
+    // box collision checks actually use
     DrawRectangleLinesEx(player.rect, 2.0f, LIME);
 
-    // where the sprite actually lands, so you can see the feet line up
+    // where sprite actually is
     DrawRectangleLinesEx(animator.SpriteDest(), 1.0f, Fade(MAGENTA, 0.6f));
 
-    // the point the rope hangs from, and what the rope rule measures to
+    // the point the rope hangs from and what max range measures to
     DrawCircleV(PlayerCenter(), 3.0f, MAGENTA);
 }
 
@@ -368,7 +382,9 @@ public:
     void Begin() override {
         animator.Load();
         wallTex = ResourceManager::GetInstance()->GetTexture("sprites/environment/wallofflesh.png");
-        bgTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/background.png");
+        game_backgroundTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/game_background.png");
+        menu_backgroundTex   = ResourceManager::GetInstance()->GetTexture("sprites/environment/menu_background.png");
+
         InitGame();
         settings_menu.Close();
         showControls = true;
@@ -702,16 +718,26 @@ void UpdateGame(float deltaTime) {
                 float edge = platforms[j].rect.x + platforms[j].rect.width;
                 if (edge > rightmost) { rightmost = edge; lastIdx = j; }
             }
-            platforms[i].rect.x = fmaxf(SCREEN_WIDTH, rightmost + MIN_X_GAP) + (float)GetRandomValue(0, 120);
+            float xGap = (float)GetRandomValue((int)MIN_X_GAP, (int)MAX_X_GAP);
+            platforms[i].rect.x = fmaxf(SCREEN_WIDTH, rightmost + xGap);
 
-            // re-roll the height until it is far enough from the platform before it
+            // set the height relative to the platform before it
             if (lastIdx >= 0) {
                 float refY = platforms[lastIdx].rect.y;
-                int tries = 0;
-                while (fabsf(platforms[i].rect.y - refY) < MIN_Y_GAP && tries < 10) {
-                    platforms[i].rect.y = (float)GetRandomValue(0, SCREEN_HEIGHT - PLATFORM_HEIGHT);
-                    tries++;
-                }
+                float maxY = SCREEN_HEIGHT - PLATFORM_HEIGHT;
+
+                float upRoom   = refY;          // how far it can move up before leaving the screen
+                float downRoom = maxY - refY;   // and down
+
+                bool canUp   = upRoom   >= MIN_Y_GAP;
+                bool canDown = downRoom >= MIN_Y_GAP;
+
+                float yGap = (float)GetRandomValue((int)MIN_Y_GAP, (int)MAX_Y_GAP);
+                bool goUp = canUp && (!canDown || GetRandomValue(0, 1) == 0);
+
+                // if neither way has room, the random height from ResetPlatforms stands
+                if (goUp)         platforms[i].rect.y = refY - fminf(yGap, upRoom);
+                else if (canDown) platforms[i].rect.y = refY + fminf(yGap, downRoom);
             }
         }
 
@@ -838,11 +864,23 @@ void UpdatePowerUps(float deltaTime) {
 }
 
 void DrawGame() {
-    if (bgTex.id > 0) {
-            Rectangle src  = { 0.0f, 0.0f, (float)bgTex.width, (float)bgTex.height };
-            Rectangle dest = { 0.0f, 0.0f, (float)GetScreenWidth(), (float)GetScreenHeight() };
-            DrawTexturePro(bgTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
+    if (game_backgroundTex.id > 0) {
+        // full screen height, width taken from the texture's own shape so it is not stretched
+        float drawH = (float)SCREEN_HEIGHT;
+        float drawW = drawH * ((float)game_backgroundTex.width / (float)game_backgroundTex.height);
+
+        // score is distance travelled, so the background rides along with the world at 30%
+        // speed for parallax; it needs no state of its own and resets when the run does
+        float offset = fmodf(score * 3.0f, drawW);
+
+        Rectangle src = { 0.0f, 0.0f, (float)game_backgroundTex.width, (float)game_backgroundTex.height };
+
+        // the art tiles seamlessly, so copies butted together loop forever
+        for (float x = -offset; x < SCREEN_WIDTH; x += drawW) {
+            Rectangle dest = { x, 0.0f, drawW, drawH };
+            DrawTexturePro(game_backgroundTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
         }
+    }
             
     for (int i = 0; i < MAX_PLATFORMS; i++) {
         if (platforms[i].active) {
@@ -856,13 +894,16 @@ void DrawGame() {
     }
     
     if (wallTex.id > 0) {
-        float tileH = WALL_WIDTH * ((float)wallTex.height / (float)wallTex.width);
+        float tileH = SCREEN_HEIGHT + WALL_ANIM_RANGE * 2.0f;
+        float drawW = tileH * ((float)wallTex.width / (float)wallTex.height);
+        float drawX = WallOfFlesh.x + WALL_WIDTH - drawW - 30;
+
         Rectangle src = { 0.0f, 0.0f, (float)wallTex.width, (float)wallTex.height };
 
-        for (float y = 0.0f; y < SCREEN_HEIGHT; y += tileH) {
-            Rectangle dest = { WallOfFlesh.x, y, WALL_WIDTH, tileH };
-            DrawTexturePro(wallTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
-        }
+        float bob = sinf((float)GetTime() * WALL_ANIM_SPEED * 2.0f * PI) * WALL_ANIM_RANGE;
+
+        Rectangle dest = { drawX, bob - WALL_ANIM_RANGE, drawW, tileH };
+        DrawTexturePro(wallTex, src, dest, (Vector2){ 0.0f, 0.0f }, 0.0f, WHITE);
     }
     
     DrawHook();
