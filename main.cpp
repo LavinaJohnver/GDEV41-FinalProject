@@ -16,6 +16,7 @@
 #include "settings_menu.hpp"
 #include "player_animator.hpp"
 #include "scoreboard.hpp"
+#include "audio_settings.hpp"
 
 // -------------------------- CONSTANTS
 #define SCREEN_WIDTH 1280
@@ -113,6 +114,10 @@ Player player;
 float score = 0;
 float scrollSpeed = SCROLL_SPEED;  // current scroll speed, ramps up as the score rises; reset in InitGame
 bool gameOver = false;
+
+// background music then a check so track is only stopped once per run
+Music bgm = { 0 };
+bool stoppedForGameOver = false;
 
 // scoreboard variables
 Scoreboard scoreboard;
@@ -373,6 +378,7 @@ void DrawHitboxes() {
 class GameScene : public Scene {
     SettingsMenu settings_menu;  
     bool showControls = false;    
+    bool wasPaused = false;      // true while the menu is holding the music
 
 public:
     void Begin() override {
@@ -384,18 +390,36 @@ public:
         InitGame();
         settings_menu.Close();
         showControls = true;
+        wasPaused = false;
+
+        if (bgm.stream.buffer != nullptr) PlayMusicStream(bgm);
     }
 
     void End() override {
         settings_menu.Close();
+        wasPaused = false;
+        stoppedForGameOver = false;
+
+        if (bgm.stream.buffer != nullptr) StopMusicStream(bgm);
     }
 
     void Update() override {
         // freeze game while menu is open
         if (settings_menu.IsOpen()) {
+            // hold the music if paused and start it again after
+            if (!wasPaused && bgm.stream.buffer != nullptr) {
+                PauseMusicStream(bgm);
+                wasPaused = true;
+            }
+
             switch (settings_menu.Update()) {
                 case SETTINGS_RESTART:
                     InitGame();
+                    if (bgm.stream.buffer != nullptr) {
+                        StopMusicStream(bgm);
+                        PlayMusicStream(bgm);
+                    }
+                    wasPaused = false;
                     break;
                 case SETTINGS_MAIN_MENU:
                     if (GetSceneManager() != nullptr) GetSceneManager()->SwitchScene(SCENE_MAIN_MENU);
@@ -403,11 +427,19 @@ public:
                 case SETTINGS_CLOSE:
                     // the mouse may have been let go while paused (don't stay hooked)
                     if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) ReleaseHook();
+                    wasPaused = false;
+                    if (!gameOver && bgm.stream.buffer != nullptr) ResumeMusicStream(bgm);
                     break;
                 default:
                     break;
             }
             return;
+        }
+
+        // safety net in case the menu closed by some route that missed the resume
+        if (wasPaused) {
+            wasPaused = false;
+            if (!gameOver && bgm.stream.buffer != nullptr) ResumeMusicStream(bgm);
         }
 
         // freeze game until the player has seen the controls
@@ -432,7 +464,13 @@ public:
                 return;
             }
 
-            if (IsKeyPressed(KEY_R)) InitGame();
+            if (IsKeyPressed(KEY_R)) {
+                InitGame();
+                if (bgm.stream.buffer != nullptr) {
+                    StopMusicStream(bgm);
+                    PlayMusicStream(bgm);
+                }
+            }
             if (IsKeyPressed(KEY_ESCAPE) && GetSceneManager() != nullptr) {
                 GetSceneManager()->SwitchScene(SCENE_MAIN_MENU);
             }
@@ -447,6 +485,12 @@ public:
         if (IsKeyPressed(KEY_F1)) showHitboxes = !showHitboxes;
 
         UpdateGame(GetFrameTime());
+
+        // cut the music the moment the run ends, once only
+        if (gameOver && !stoppedForGameOver) {
+            if (bgm.stream.buffer != nullptr) StopMusicStream(bgm);
+            stoppedForGameOver = true;
+        }
     }
 
     void Draw() override {
@@ -471,6 +515,10 @@ public:
 int main() {
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Platformer");
     InitAudioDevice();
+
+    bgm = LoadMusicStream("sfx/bgm.mp3");
+    if (bgm.stream.buffer != nullptr) bgm.looping = true;
+
     SetExitKey(KEY_NULL);
     SetTargetFPS(60);
 
@@ -490,6 +538,11 @@ int main() {
     scene_manager.SwitchScene(SCENE_MAIN_MENU);
 
     while (!WindowShouldClose()) {
+        // keeps the stream fed and follows the volume slider
+        if (bgm.stream.buffer != nullptr) {
+            AudioSettings::GetInstance()->UpdateMusic(bgm);
+        }
+
         Scene* active_scene = scene_manager.GetActiveScene();
 
         BeginDrawing();
@@ -509,6 +562,8 @@ int main() {
     }
 
     ResourceManager::GetInstance()->UnloadAllTextures();
+
+    if (bgm.stream.buffer != nullptr) UnloadMusicStream(bgm);
 
     CloseAudioDevice();
     CloseWindow();
@@ -554,6 +609,7 @@ void InitGame() {
 
     score = 0;
     gameOver = false;
+    stoppedForGameOver = false;
     scoreSubmitted = false;
     lastRank = -1;
     nameEntry.Reset();
