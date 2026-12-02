@@ -90,7 +90,7 @@ typedef struct {
 Platform platforms[MAX_PLATFORMS];
 Player player;
 float score = 0;
-float scrollSpeed = SCROLL_SPEED;  // current scroll speed, ramps up as the score rises; reset in InitGame
+float scrollSpeed = SCROLL_SPEED; 
 bool gameOver = false;
 Rectangle WallOfFlesh = {0, 0, WALL_WIDTH, SCREEN_HEIGHT};
 Texture2D wallTex = { 0 };
@@ -558,16 +558,14 @@ void UpdateGame(float deltaTime) {
     // if on foot, A/D move the box directly
     // if on a rope they add speed instead
     if (hook.state == HOOK_ATTACHED) {
-        // while swinging, A/D pump the pendulum instead of teleporting you sideways
         if (IsKeyDown(KEY_A)) player.velocity.x -= SWING_CONTROL * deltaTime;
         if (IsKeyDown(KEY_D)) player.velocity.x += SWING_CONTROL * deltaTime;
     } else {
-        // implement ground inertia, friction slows player down after leting go else, rely on air drag
         float accel = player.onGround ? (moveSpeed * GROUND_FRICTION) : SWING_CONTROL;
         if (IsKeyDown(KEY_A)) player.velocity.x -= accel * deltaTime;
         if (IsKeyDown(KEY_D)) player.velocity.x += accel * deltaTime;
 
-        // momentum carried out of a swing bleeds off instead of lasting forever
+        
         float drag = player.onGround ? GROUND_FRICTION : AIR_DRAG;
         player.velocity.x -= player.velocity.x * drag * deltaTime;
         if (fabsf(player.velocity.x) < 1.0f) player.velocity.x = 0;

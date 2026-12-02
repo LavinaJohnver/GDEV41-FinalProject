@@ -21,16 +21,12 @@ class Scene {
 public:
     virtual ~Scene() {}
 
-    // Begins the scene. This is where you can load resources
     virtual void Begin() = 0;
 
-    // Ends the scene. This is where you can unload resources
     virtual void End() = 0;
 
-    // Updates scene's state (physics, input, etc.)
     virtual void Update() = 0;
 
-    // Draws the scene's current state
     virtual void Draw() = 0;
 
     void SetSceneManager(SceneManager* scene_manager) {

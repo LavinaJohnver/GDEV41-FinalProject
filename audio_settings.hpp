@@ -3,12 +3,6 @@
 
 #include <raylib.h>
 
-// Holds the player's music and SFX volumes (0 = silent, 1 = full).
-// Implemented as a singleton so every scene sees the same values.
-//
-// To make new sounds respect the settings, go through the helpers:
-//   AudioSettings::GetInstance()->PlaySfx(jump_sound);
-//   AudioSettings::GetInstance()->UpdateMusic(bg_music);   // once per frame
 class AudioSettings {
     float music_volume = 0.7f;
     float sfx_volume = 0.7f;
