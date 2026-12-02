@@ -1,3 +1,10 @@
+// --------------------------------------------------------------------------
+// settings_menu.hpp
+//
+// Manages an overlay panel with the volume sliders, used as the pause menu 
+// in-game and as Settings from the main menu.
+// --------------------------------------------------------------------------
+
 #ifndef SETTINGS_MENU_HPP
 #define SETTINGS_MENU_HPP
 

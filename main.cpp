@@ -1,3 +1,11 @@
+// --------------------------------------------------------------------------
+// main.cpp
+//
+// Swinging Scott: IN HELL
+// Holds tuning constants, structs for player, platform, hook, powerups,
+// as well as the physics and drawing logic.
+// --------------------------------------------------------------------------
+
 #include "raylib.h"
 #include "stdlib.h"
 #include "stdio.h"

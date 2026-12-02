@@ -1,3 +1,11 @@
+// --------------------------------------------------------------------------
+// scoreboard.hpp
+//
+// Manages the top 10 high scores written to scores.txt. Scoreboard is the 
+// table plus the file reading/writing while NameEntry is the arcade-style 
+// box for typing player initials.
+// --------------------------------------------------------------------------
+
 #ifndef SCOREBOARD_HPP
 #define SCOREBOARD_HPP
 
@@ -89,7 +97,6 @@ public:
 
         if (count < MAX_SCORES) count++;
 
-        // move everyone below the new entry down one row
         for (int i = count - 1; i > rank; i--) {
             entries[i] = entries[i - 1];
         }
@@ -101,8 +108,6 @@ public:
         return rank;
     }
 
-    // draws the table from its top-left corner; highlightRank is drawn in orange
-    // so a fresh entry stands out (pass -1 for none)
     void Draw(float x, float y, int fontSize, int highlightRank = -1) const {
         if (count == 0) {
             DrawText("No scores yet", (int)x, (int)y, fontSize, GRAY);

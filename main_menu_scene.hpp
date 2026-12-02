@@ -1,3 +1,10 @@
+// --------------------------------------------------------------------------
+// main_menu_scene.hpp
+//
+// Manages the title screen's Start and Settings buttons and draws the high 
+// score table on the right.
+// --------------------------------------------------------------------------
+
 #ifndef MAIN_MENU_SCENE
 #define MAIN_MENU_SCENE
 

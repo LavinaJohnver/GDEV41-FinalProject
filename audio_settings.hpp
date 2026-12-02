@@ -1,3 +1,10 @@
+// --------------------------------------------------------------------------
+// audio_settings.hpp
+//
+// Manages music and SFX volume as a singleton to ensure all scenes reads the same 
+// values. Following settings, plays sounds via PlaySfx and UpdateMusic.
+// --------------------------------------------------------------------------
+
 #ifndef AUDIO_SETTINGS_HPP
 #define AUDIO_SETTINGS_HPP
 
