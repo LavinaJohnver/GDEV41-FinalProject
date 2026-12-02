@@ -232,7 +232,7 @@ void FireHook(Vector2 target) {
     hook.attachedPlatform = -1;
     
     if (hookSfx.frameCount > 0) {
-        PlaySound(hookSfx);
+        AudioSettings::GetInstance()->PlaySfx(hookSfx);
     }
 }
 
@@ -669,11 +669,11 @@ void UpdateGame(float deltaTime) {
             // jump off the rope: keep the swing momentum + a small jump
             ReleaseHook();
             player.velocity.y -= jumpForce * 0.6f;
-            if (jumpSfx.frameCount > 0) PlaySound(jumpSfx);
+            if (jumpSfx.frameCount > 0) AudioSettings::GetInstance()->PlaySfx(jumpSfx);
         } else if (player.velocity.y == 0) {
             player.velocity.y = -jumpForce;
             player.onGround = false;
-            if (jumpSfx.frameCount > 0) PlaySound(jumpSfx);
+            if (jumpSfx.frameCount > 0) AudioSettings::GetInstance()->PlaySfx(jumpSfx);
         }
     }
 
